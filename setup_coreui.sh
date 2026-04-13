@@ -1,57 +1,87 @@
 #!/bin/bash
+# =============================================================================
+# setup.sh - Installation et build des templates dans des conteneurs Node récents
+# =============================================================================
+
 set -e
 
-echo "🚀 Installation des templates pour benchmarking (TailAdmin + CoreUI Free)..."
+echo "🚀 Installation des templates pour benchmarking (avec builds dans conteneurs Node 22)"
+
 
 DIR=frontends/coreui
 mkdir -p $DIR
+# ======================
+# Fonction helper pour builder dans un conteneur
+# ======================
+build_in_container() {
+    local repo_url=$1
+    local target_dir=$2
+    local build_cmd=$3
+
+    echo "→ Cloning and building $target_dir ..."
+
+    # Clone si pas déjà présent
+    if [ ! -d "$target_dir" ]; then
+        git clone --depth 1 "$repo_url" "$target_dir"
+    else
+        echo "   (déjà cloné)"
+    fi
+
+    # Build dans un conteneur Node 22
+    podman run --rm \
+        -v "$(pwd)/$target_dir:/app" \
+        -w /app \
+        node:22 \
+        bash -c "npm ci --silent && $build_cmd"
+    
+    echo "   ✅ Build terminé pour $target_dir"
+}
 
 # ======================
-# 1. TailAdmin (version de base)
+# 1. TailAdmin HTML
 # ======================
-echo "📥 Installation TailAdmin HTML..."
-git clone https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template.git $DIR/tailadmin-html || echo "TailAdmin HTML déjà présent"
-(cd $DIR/tailadmin-html && npm install --silent && npm run build) || echo "TailAdmin HTML déjà buildé"
+build_in_container \
+    "https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template.git" \
+    "$DIR/tailadmin-html" \
+    "npm run build"
 
 # ======================
-# 2. CoreUI Free Templates (plus lourds et riches en graphiques)
+# 2. CoreUI Free Templates
 # ======================
-echo "📥 Installation CoreUI Free Templates..."
 
-# CoreUI HTML / Bootstrap (le plus lourd en éléments graphiques)
-echo "→ CoreUI Free Bootstrap (HTML)..."
-git clone https://github.com/coreui/coreui-free-bootstrap-admin-template.git $DIR/coreui-html || echo "CoreUI HTML déjà présent"
-(cd $DIR/coreui-html && npm install --silent && npm run build) || echo "CoreUI HTML déjà buildé"
+# CoreUI HTML / Bootstrap
+build_in_container \
+    "https://github.com/coreui/coreui-free-bootstrap-admin-template.git" \
+    "$DIR/coreui-html" \
+    "npm run build"
 
 # CoreUI React
-echo "→ CoreUI Free React..."
-git clone https://github.com/coreui/coreui-free-react-admin-template.git $DIR/coreui-react || echo "CoreUI React déjà présent"
-(cd $DIR/coreui-react && npm install --silent && npm run build) || echo "CoreUI React déjà buildé"
+build_in_container \
+    "https://github.com/coreui/coreui-free-react-admin-template.git" \
+    "$DIR/coreui-react" \
+    "npm run build"
 
 # CoreUI Vue
-echo "→ CoreUI Free Vue..."
-git clone https://github.com/coreui/coreui-free-vue-admin-template.git $DIR/coreui-vue || echo "CoreUI Vue déjà présent"
-(cd $DIR/coreui-vue && npm install --silent && npm run build) || echo "CoreUI Vue déjà buildé"
+build_in_container \
+    "https://github.com/coreui/coreui-free-vue-admin-template.git" \
+    "$DIR/coreui-vue" \
+    "npm run build"
 
-# CoreUI Angular
-echo "→ CoreUI Free Angular..."
-git clone https://github.com/coreui/coreui-free-angular-admin-template.git $DIR/coreui-angular || echo "CoreUI Angular déjà présent"
-(cd $DIR/coreui-angular && npm install --silent && npm run build --configuration coreui-free-angular-admin-template) || echo "CoreUI Angular déjà buildé"
+# CoreUI Angular (version production)
+build_in_container \
+    "https://github.com/coreui/coreui-free-angular-admin-template.git" \
+    "$DIR/coreui-angular" \
+    "npm run build -- --configuration production"
 
 echo ""
-echo "✅ Installation terminée !"
+echo "✅ Tous les templates ont été clonés et buildés avec succès dans des conteneurs Node 22 !"
 echo ""
-echo "Dossiers créés dans ./$DIR :"
-echo "   • tailadmin-html      (Tailwind)"
-echo "   • coreui-html         (Bootstrap - très lourd)"
+echo "Dossiers disponibles dans ./frontends :"
+echo "   • tailadmin-html"
+echo "   • coreui-html         ← Très lourd, recommandé pour bench"
 echo "   • coreui-react"
 echo "   • coreui-vue"
 echo "   • coreui-angular"
 echo ""
-echo "Les builds se trouvent généralement dans :"
-echo "   - coreui-html/dist ou build/"
-echo "   - coreui-react/build/"
-echo "   - coreui-vue/dist/"
-echo "   - coreui-angular/dist/"
-echo ""
-echo "Tu peux maintenant les servir avec Nginx ou Axum pour tes benchmarks."
+echo "Tu peux maintenant lancer tes benchmarks avec :"
+echo "   ./bench-coreui.sh"
